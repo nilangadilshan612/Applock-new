@@ -8,6 +8,7 @@ import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -17,7 +18,7 @@ import androidx.core.app.NotificationCompat
 class AppLockService : Service() {
 
     private val handler = Handler(Looper.getMainLooper())
-    private lateinit var securityManager: SecurityManager
+    private var securityManager: SecurityManager? = null
     private var lastForegroundPkg: String? = null
     private var unlockedTempPkg: String? = null
 
@@ -29,15 +30,23 @@ class AppLockService : Service() {
 
     private val monitorRunnable = object : Runnable {
         override fun run() {
-            checkForegroundApp()
+            try {
+                checkForegroundApp()
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
             handler.postDelayed(this, CHECK_INTERVAL_MS)
         }
     }
 
     override fun onCreate() {
         super.onCreate()
-        securityManager = SecurityManager(this)
         startAsForeground()
+        try {
+            securityManager = SecurityManager(this)
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
         handler.post(monitorRunnable)
     }
 
@@ -56,7 +65,7 @@ class AppLockService : Service() {
                 NotificationManager.IMPORTANCE_LOW
             )
             val manager = getSystemService(NotificationManager::class.java)
-            manager.createNotificationChannel(channel)
+            manager?.createNotificationChannel(channel)
         }
 
         val notification: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
@@ -66,10 +75,19 @@ class AppLockService : Service() {
             .setOngoing(true)
             .build()
 
-        startForeground(NOTIFICATION_ID, notification)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            startForeground(
+                NOTIFICATION_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+            )
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
     }
 
     private fun checkForegroundApp() {
+        val manager = securityManager ?: return
         if (!PermissionHelper.hasUsageStatsPermission(this) || !PermissionHelper.hasOverlayPermission(this)) {
             return
         }
@@ -77,7 +95,6 @@ class AppLockService : Service() {
         val currentPkg = getCurrentForegroundPackage() ?: return
         if (currentPkg == packageName) return
 
-        // වෙනත් ඇප් එකකට මාරු වුණොත් කලින් තාවකාලිකව unlock කරපු ඇප් එක reset කරනවා
         if (currentPkg != lastForegroundPkg) {
             if (unlockedTempPkg != null && currentPkg != unlockedTempPkg) {
                 unlockedTempPkg = null
@@ -85,7 +102,7 @@ class AppLockService : Service() {
             lastForegroundPkg = currentPkg
         }
 
-        val lockedApps = securityManager.getLockedApps()
+        val lockedApps = manager.getLockedApps()
         if (lockedApps.contains(currentPkg) && currentPkg != unlockedTempPkg) {
             unlockedTempPkg = currentPkg
             val lockIntent = Intent(this, LockActivity::class.java).apply {
@@ -97,11 +114,11 @@ class AppLockService : Service() {
     }
 
     private fun getCurrentForegroundPackage(): String? {
-        val usm = getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+        val usm = getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager ?: return null
         val endTime = System.currentTimeMillis()
         val beginTime = endTime - 5000L
 
-        val events = usm.queryEvents(beginTime, endTime)
+        val events = usm.queryEvents(beginTime, endTime) ?: return null
         val event = UsageEvents.Event()
         var latestPkg: String? = null
 
