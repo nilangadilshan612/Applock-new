@@ -7,6 +7,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.Switch
@@ -50,6 +51,12 @@ class MainActivity : AppCompatActivity() {
         try {
             securityManager = SecurityManager(this)
             switchBiometric.isChecked = securityManager.isBiometricEnabled()
+            val lockLabel = when (securityManager.getLockType()) {
+                SecurityManager.TYPE_PATTERN -> "Pattern"
+                SecurityManager.TYPE_PASSWORD -> "Password"
+                else -> "PIN"
+            }
+            btnLockMethod.text = "Lock Method: $lockLabel"
         } catch (e: Exception) {
             e.printStackTrace()
             Toast.makeText(this, "SecurityManager error: ${e.message}", Toast.LENGTH_LONG).show()
@@ -116,11 +123,19 @@ class MainActivity : AppCompatActivity() {
         try {
             when {
                 !PermissionHelper.hasUsageStatsPermission(this) -> {
-                    Toast.makeText(this, "ලැයිස්තුවෙන් ඇප් එක තෝරා Usage Access Allow කරන්න", Toast.LENGTH_LONG).show()
+                    Toast.makeText(
+                        this,
+                        "ලැයිස්තුවෙන් ඇප් එක තෝරා Usage Access Allow කරන්න",
+                        Toast.LENGTH_LONG
+                    ).show()
                     PermissionHelper.openUsageStatsSettings(this)
                 }
                 !PermissionHelper.hasOverlayPermission(this) -> {
-                    Toast.makeText(this, "Display over other apps Allow කරන්න", Toast.LENGTH_LONG).show()
+                    Toast.makeText(
+                        this,
+                        "Display over other apps Allow කරන්න",
+                        Toast.LENGTH_LONG
+                    ).show()
                     PermissionHelper.openOverlayPermissionSettings(this)
                 }
                 else -> {
@@ -144,6 +159,7 @@ class MainActivity : AppCompatActivity() {
             }
         } catch (e: Exception) {
             e.printStackTrace()
+            Toast.makeText(this, "Service error: ${e.message}", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -194,7 +210,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun promptForNewSecret(label: String, lockType: String) {
-        val input = android.widget.EditText(this).apply {
+        val input = EditText(this).apply {
             hint = if (lockType == SecurityManager.TYPE_PATTERN) {
                 "Pattern sequence (උදා: 0-1-2-5-8)"
             } else {
