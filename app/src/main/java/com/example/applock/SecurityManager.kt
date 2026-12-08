@@ -46,17 +46,22 @@ class SecurityManager(context: Context) {
     }
 
     fun getLockedApps(): Set<String> {
-        return prefs.getStringSet(KEY_LOCKED_APPS, emptySet())?.toSet() ?: emptySet()
+        return prefs.getStringSet(KEY_LOCKED_APPS, emptySet())?.toHashSet() ?: emptySet()
     }
 
     fun setAppLocked(packageName: String, locked: Boolean) {
         val current = getLockedApps().toMutableSet()
         if (locked) current.add(packageName) else current.remove(packageName)
-        prefs.edit().putStringSet(KEY_LOCKED_APPS, current).apply()
+        prefs.edit().putStringSet(KEY_LOCKED_APPS, current.toHashSet()).apply()
     }
 
     private fun sha256(input: String): String {
-        val bytes = MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8))
-        return bytes.joinToString("") { "%02x".format(it) }
+        return try {
+            val bytes = MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8))
+            bytes.joinToString("") { "%02x".format(it) }
+        } catch (e: Exception) {
+            e.printStackTrace()
+            ""
+        }
     }
 }
